@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, forwardRef } from 'react';
+import { useEffect, useRef, forwardRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
@@ -18,6 +18,7 @@ interface Viewer3DProps {
 export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode }, ref) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const [webglError, setWebglError] = useState<string | null>(null);
 
   const { stl, error, isLoading, renderScad, getStlBlob } = useScadWorker();
 
@@ -55,6 +56,15 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
 
     const currentMount = mountRef.current;
 
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    } catch (e: any) {
+      console.error("WebGL initialization error:", e);
+      setWebglError(`Error creating WebGL context. Your browser may not support WebGL, or it may be disabled.`);
+      return;
+    }
+
     // Scene
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('hsl(var(--background))');
@@ -64,11 +74,14 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
     camera.position.set(30, 30, 30);
     
     // Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
     currentMount.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    // Pass scene and camera to other effects via userData
+    renderer.userData.scene = scene;
+    renderer.userData.camera = camera;
 
     // Controls
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -107,8 +120,10 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
     return () => {
       resizeObserver.disconnect();
       cancelAnimationFrame(animationFrameId);
-      if (currentMount) {
-        currentMount.removeChild(renderer.domElement);
+      if (currentMount && renderer.domElement) {
+        if (currentMount.contains(renderer.domElement)) {
+          currentMount.removeChild(renderer.domElement);
+        }
       }
       renderer.dispose();
     };
@@ -117,10 +132,7 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
   useEffect(() => {
     if (!rendererRef.current || !stl) return;
     const renderer = rendererRef.current;
-    // @ts-ignore
     const scene = renderer.userData.scene;
-    // @ts-ignore
-    const camera = renderer.userData.camera;
     
     if(!scene) return;
     
@@ -159,18 +171,18 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
   return (
     <div className="flex-1 w-full h-full relative" ref={ref}>
       <div ref={mountRef} className="w-full h-full" />
-      <div className={cn("absolute inset-0 flex items-center justify-center pointer-events-none", { 'hidden': !isLoading && !error })}>
+      <div className={cn("absolute inset-0 flex items-center justify-center pointer-events-none", { 'hidden': !isLoading && !error && !webglError })}>
         {isLoading && (
             <div className="flex flex-col items-center gap-2 p-4 rounded-lg bg-background/80">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 <p className="text-sm text-muted-foreground">Generating 3D model...</p>
             </div>
         )}
-        {error && (
+        {(error || webglError) && (
             <Alert variant="destructive" className="max-w-sm pointer-events-auto">
                 <AlertTriangle className="h-4 w-4" />
                 <AlertTitle>Render Error</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription>{error || webglError}</AlertDescription>
             </Alert>
         )}
       </div>
