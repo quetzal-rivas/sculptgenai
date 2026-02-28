@@ -4,12 +4,18 @@ import { useState } from 'react';
 import { Header } from '@/components/header';
 import { PromptForm } from '@/components/prompt-form';
 import { CodeEditor } from '@/components/code-editor';
-import { Viewer3D } from '@/components/viewer-3d';
 import { Button } from '@/components/ui/button';
 import { generateScadCodeFromPrompt } from '@/ai/flows/generate-scad-code-from-prompt';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bot, Code, Download, FilePlus, Folder, Image, Save, Settings, Share2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Skeleton } from '@/components/ui/skeleton';
+
+const Viewer3D = dynamic(() => import('@/components/viewer-3d').then(mod => mod.Viewer3D), {
+  ssr: false,
+  loading: () => <Skeleton className="w-full h-full" />
+});
 
 const defaultScadCode = `/*
   Welcome to SculptGen AI!
