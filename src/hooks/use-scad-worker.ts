@@ -1,0 +1,95 @@
+'use client';
+
+import { useState, useEffect, useRef, useCallback } from 'react';
+
+const workerScript = `
+  let openscad;
+
+  self.onmessage = async (e) => {
+    const { scadCode, getBlob } = e.data;
+
+    if (!openscad) {
+      try {
+        self.postMessage({ isLoading: true });
+        importScripts('https://unpkg.com/openscad-wasm@0.0.6/dist/openscad.wasm.js');
+        openscad = await self.openscad();
+      } catch (error) {
+        self.postMessage({ error: 'Failed to load OpenSCAD engine.' });
+        return;
+      } finally {
+        self.postMessage({ isLoading: false });
+      }
+    }
+
+    if (scadCode) {
+      self.postMessage({ isLoading: true });
+      try {
+        const { stl } = await openscad.compile(scadCode, { output: 'stl' });
+        if (getBlob) {
+            self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }) });
+        } else {
+            self.postMessage({ stl }, [stl.buffer]);
+        }
+      } catch (error) {
+        self.postMessage({ error: error.message || 'An unknown error occurred during rendering.' });
+      } finally {
+        self.postMessage({ isLoading: false });
+      }
+    }
+  };
+`;
+
+export function useScadWorker() {
+  const [worker, setWorker] = useState<Worker | null>(null);
+  const [stl, setStl] = useState<ArrayBuffer | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  
+  const blobPromiseResolveRef = useRef<((blob: Blob) => void) | null>(null);
+
+
+  useEffect(() => {
+    const blob = new Blob([workerScript], { type: 'application/javascript' });
+    const workerInstance = new Worker(URL.createObjectURL(blob));
+    setWorker(workerInstance);
+
+    workerInstance.onmessage = (e) => {
+      if (e.data.stl) {
+        setStl(e.data.stl);
+        setError(null);
+      } else if (e.data.error) {
+        setError(e.data.error);
+        setStl(null);
+      } else if (e.data.isLoading !== undefined) {
+        setIsLoading(e.data.isLoading);
+      } else if (e.data.stlBlob) {
+        if (blobPromiseResolveRef.current) {
+          blobPromiseResolveRef.current(e.data.stlBlob);
+          blobPromiseResolveRef.current = null;
+        }
+      }
+    };
+
+    return () => {
+      workerInstance.terminate();
+    };
+  }, []);
+
+  const renderScad = useCallback((scadCode: string) => {
+    if (worker) {
+      setError(null);
+      worker.postMessage({ scadCode });
+    }
+  }, [worker]);
+
+  const getStlBlob = useCallback((scadCode: string): Promise<Blob> => {
+    return new Promise((resolve) => {
+      if (worker) {
+        blobPromiseResolveRef.current = resolve;
+        worker.postMessage({ scadCode, getBlob: true });
+      }
+    });
+  }, [worker]);
+
+  return { stl, error, isLoading, renderScad, getStlBlob };
+}
