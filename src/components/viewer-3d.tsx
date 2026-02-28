@@ -18,6 +18,9 @@ interface Viewer3DProps {
 export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode }, ref) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
   const { stl, error, isLoading, renderScad, getStlBlob } = useScadWorker();
@@ -59,6 +62,7 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      rendererRef.current = renderer;
     } catch (e: any) {
       console.error("WebGL initialization error:", e);
       setWebglError(`Error creating WebGL context. Your browser may not support WebGL, or it may be disabled.`);
@@ -68,24 +72,22 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
     // Scene
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('hsl(var(--background))');
+    sceneRef.current = scene;
 
     // Camera
     const camera = new THREE.PerspectiveCamera(75, currentMount.clientWidth / currentMount.clientHeight, 0.1, 1000);
     camera.position.set(30, 30, 30);
+    cameraRef.current = camera;
     
     // Renderer
     renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
     currentMount.appendChild(renderer.domElement);
-    rendererRef.current = renderer;
-
-    // Pass scene and camera to other effects via userData
-    renderer.userData.scene = scene;
-    renderer.userData.camera = camera;
-
+    
     // Controls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
+    controlsRef.current = controls;
 
     // Lights
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
@@ -100,10 +102,10 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
 
     // Handle Resize
     const handleResize = () => {
-      if (!currentMount) return;
-      camera.aspect = currentMount.clientWidth / currentMount.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
+      if (!currentMount || !cameraRef.current || !rendererRef.current) return;
+      cameraRef.current.aspect = currentMount.clientWidth / currentMount.clientHeight;
+      cameraRef.current.updateProjectionMatrix();
+      rendererRef.current.setSize(currentMount.clientWidth, currentMount.clientHeight);
     };
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(currentMount);
@@ -112,14 +114,17 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
     let animationFrameId: number;
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
-      controls.update();
-      renderer.render(scene, camera);
+      if(controlsRef.current) controlsRef.current.update();
+      if(rendererRef.current && sceneRef.current && cameraRef.current) {
+        rendererRef.current.render(sceneRef.current, cameraRef.current);
+      }
     };
     animate();
 
     return () => {
       resizeObserver.disconnect();
       cancelAnimationFrame(animationFrameId);
+      if (controlsRef.current) controlsRef.current.dispose();
       if (currentMount && renderer.domElement) {
         if (currentMount.contains(renderer.domElement)) {
           currentMount.removeChild(renderer.domElement);
@@ -130,11 +135,8 @@ export const Viewer3D = forwardRef<HTMLDivElement, Viewer3DProps>(({ scadCode },
   }, []);
 
   useEffect(() => {
-    if (!rendererRef.current || !stl) return;
-    const renderer = rendererRef.current;
-    const scene = renderer.userData.scene;
-    
-    if(!scene) return;
+    if (!sceneRef.current || !stl) return;
+    const scene = sceneRef.current;
     
     // Clear previous model
     const toRemove = scene.children.filter((child: THREE.Object3D) => child.userData.isModel);
