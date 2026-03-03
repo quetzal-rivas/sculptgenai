@@ -1,18 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Header } from '@/components/header';
 import { PromptForm } from '@/components/prompt-form';
 import { CodeEditor } from '@/components/code-editor';
 import { Button } from '@/components/ui/button';
 import { generateScadCodeFromPrompt } from '@/ai/flows/generate-scad-code-from-prompt';
+import { refineScadCode } from '@/ai/flows/refine-scad-code-from-image';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Bot, Code, Download, FilePlus, Folder, Image, Save, Settings, Share2 } from 'lucide-react';
+import { Bot, Code, Download, FilePlus, Folder, Image, Save, Settings, Share2, Brush, X, Check, Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFirebase, useUser } from '@/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import type { Viewer3DRef } from '@/components/viewer-3d';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 
 const Viewer3D = dynamic(() => import('@/components/viewer-3d').then(mod => mod.Viewer3D), {
   ssr: false,
@@ -45,6 +50,11 @@ export default function Home() {
   const { user } = useUser();
   const { firestore } = useFirebase();
 
+  const [isRefineMode, setIsRefineMode] = useState(false);
+  const [isRefineDialogOpen, setIsRefineDialogOpen] = useState(false);
+  const [refineComment, setRefineComment] = useState('');
+  const viewerRef = useRef<Viewer3DRef>(null);
+
   const handlePromptSubmit = async (submittedPrompt: string) => {
     setPrompt(submittedPrompt);
     setIsGenerating(true);
@@ -72,6 +82,54 @@ export default function Home() {
       setIsGenerating(false);
     }
   };
+
+  const handleRefineSubmit = async () => {
+    if (!viewerRef.current) return;
+    
+    const annotatedImage = viewerRef.current.getCombinedImage();
+    if (!annotatedImage) {
+        toast({
+            variant: 'destructive',
+            title: 'Refinement Error',
+            description: 'Could not capture the annotated image.',
+        });
+        return;
+    }
+
+    setIsRefineDialogOpen(false);
+    setIsGenerating(true);
+    setIsRefineMode(false);
+    setScadCode('// Refining model based on your drawing and comment...');
+
+    try {
+        const stream = refineScadCode({
+            baseScadCode: scadCode,
+            userComment: refineComment,
+            annotatedImage: annotatedImage,
+        });
+
+        let finalCode = '';
+        for await (const chunk of stream) {
+            if (chunk.scadCode) {
+                setScadCode(chunk.scadCode);
+                finalCode = chunk.scadCode;
+            }
+        }
+        setScadCode(finalCode);
+    } catch (error) {
+        console.error('Error refining SCAD code:', error);
+        toast({
+            variant: 'destructive',
+            title: 'Refinement Error',
+            description: 'Failed to refine SCAD code. Please try again.',
+        });
+        setScadCode('// An error occurred during refinement. Please try again.');
+    } finally {
+        setIsGenerating(false);
+        setRefineComment('');
+        viewerRef.current.clearDrawing();
+    }
+  };
   
   const handleExportSTL = () => {
     setViewerKey(prev => prev + 1); // Remounts viewer to trigger export
@@ -95,8 +153,6 @@ export default function Home() {
     }
 
     try {
-      // For the purpose of this demo, we'll use a fixed document ID.
-      // In a real app, you would generate a unique ID for each new project.
       const projectRef = doc(firestore, 'projects', 'current_design');
       await setDoc(projectRef, {
         userId: user.uid,
@@ -124,21 +180,40 @@ export default function Home() {
       <Header />
       <div className="flex flex-1 overflow-hidden">
         <aside className="w-[350px] flex-shrink-0 border-r border-border bg-card flex flex-col">
-          <div className="p-4 border-b border-border">
+          <div className="p-4 border-b border-border flex items-center justify-between">
             <h2 className="text-lg font-headline font-semibold flex items-center gap-2">
               <Bot size={20} />
               AI Controls
             </h2>
+             <Button variant={isRefineMode ? "default" : "outline"} size="sm" onClick={() => setIsRefineMode(!isRefineMode)} disabled={isGenerating}>
+                  <Brush size={16} />
+              </Button>
           </div>
+
           <ScrollArea className="flex-1">
-            <div className="p-4">
-              <PromptForm
-                onSubmit={handlePromptSubmit}
-                isGenerating={isGenerating}
-                prompt={prompt}
-                setPrompt={setPrompt}
-              />
-            </div>
+            {isRefineMode ? (
+                 <div className="p-4 text-center">
+                    <h3 className="font-semibold text-lg mb-2">Refine Mode</h3>
+                    <p className="text-sm text-muted-foreground mb-4">Draw on the 3D preview to highlight the area you want to change.</p>
+                    <div className="grid grid-cols-2 gap-2">
+                        <Button variant="outline" onClick={() => viewerRef.current?.clearDrawing()}>
+                            <X className="mr-2 h-4 w-4"/> Clear
+                        </Button>
+                        <Button onClick={() => setIsRefineDialogOpen(true)}>
+                            <Check className="mr-2 h-4 w-4"/> Continue
+                        </Button>
+                    </div>
+                 </div>
+            ) : (
+                <div className="p-4">
+                <PromptForm
+                    onSubmit={handlePromptSubmit}
+                    isGenerating={isGenerating}
+                    prompt={prompt}
+                    setPrompt={setPrompt}
+                />
+                </div>
+            )}
           </ScrollArea>
            <div className="p-4 border-t border-border space-y-4">
               <div>
@@ -182,10 +257,38 @@ export default function Home() {
              <div className="p-3 border-b border-border flex-shrink-0">
                <h2 className="text-base font-headline font-semibold">3D Preview</h2>
             </div>
-            <Viewer3D key={viewerKey} scadCode={scadCode} />
+            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={isRefineMode} />
           </div>
         </main>
       </div>
+      <Dialog open={isRefineDialogOpen} onOpenChange={setIsRefineDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Describe Your Changes</DialogTitle>
+            <DialogDescription>
+              Explain what you want to change about the area you highlighted.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="refine-comment">Your Comment</Label>
+              <Textarea
+                id="refine-comment"
+                placeholder="e.g., 'Make this part taller' or 'Add a hole here.'"
+                value={refineComment}
+                onChange={(e) => setRefineComment(e.target.value)}
+                className="min-h-[100px]"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="submit" onClick={handleRefineSubmit} disabled={isGenerating}>
+              {isGenerating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Submit Refinement
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

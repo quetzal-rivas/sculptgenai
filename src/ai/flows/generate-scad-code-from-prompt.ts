@@ -60,7 +60,7 @@ const generateScadCodeFromPromptFlow = ai.defineFlow(
   },
   async function* (input) {
     const { stream, response } = ai.generateStream({
-      model: 'googleai/gemini-1.5-flash',
+      model: 'googleai/gemini-1.5-pro',
       prompt: generateScadPrompt,
       input: input,
       output: {schema: GenerateScadCodeFromPromptOutputSchema}
