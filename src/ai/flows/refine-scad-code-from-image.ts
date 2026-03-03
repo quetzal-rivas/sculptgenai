@@ -1,74 +1,230 @@
-'use server';
-/**
- * @fileOverview A Genkit flow to refine OpenSCAD code based on an annotated image and a user comment.
- *
- * - refineScadCode - A function that handles the OpenSCAD code refinement process.
- * - RefineScadCodeInput - The input type for the refineScadCode function.
- * - RefineScadCodeOutput - The return type for the refineScadCode function.
- */
+'use client';
 
-import { ai } from '@/ai/genkit';
-import { z } from 'genkit';
+import { useState, useRef, useEffect } from 'react';
+import { Header } from '@/components/header';
+import { Button } from '@/components/ui/button';
+import { chatScad, ChatMessageSchema } from '@/ai/flows/chat-scad-flow';
+import { useToast } from '@/hooks/use-toast';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Bot, User, Send, Loader2, Wand2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useFirebase, useUser } from '@/firebase';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import type { Viewer3DRef } from '@/components/viewer-3d';
+import { Textarea } from '@/components/ui/textarea';
+import { z } from 'zod';
+import { cn } from '@/lib/utils';
 
-const RefineScadCodeInputSchema = z.object({
-  baseScadCode: z.string().describe('The original OpenSCAD code.'),
-  userComment: z.string().describe("The user's instructions for what to change."),
-  annotatedImage: z.string().describe("A data URI of an image showing the model with user's annotations on it. The format must be 'data:<mimetype>;base64,<encoded_data>'."),
-});
-export type RefineScadCodeInput = z.infer<typeof RefineScadCodeInputSchema>;
-
-const RefineScadCodeOutputSchema = z.object({
-  scadCode: z.string().describe('The modified OpenSCAD code.'),
-});
-export type RefineScadCodeOutput = z.infer<typeof RefineScadCodeOutputSchema>;
-
-
-const refineScadPrompt = ai.definePrompt({
-    name: 'refineScadPrompt',
-    input: { schema: RefineScadCodeInputSchema },
-    output: { schema: RefineScadCodeOutputSchema },
-    prompt: `You are an expert OpenSCAD programmer. Your task is to modify an existing OpenSCAD script based on an annotated image and a user's comment.
-The user has provided an image of the 3D model with red lines drawn on it to indicate the area of change.
-You will receive the original OpenSCAD code, the user's text description of the desired change, and the annotated image.
-
-- Analyze the user's comment.
-- Analyze the red annotations on the image to understand the location and context of the requested change.
-- Modify the original OpenSCAD script to implement the change.
-- Ensure the new script is complete, functional, and well-structured.
-
-Original Code:
-\`\`\`openscad
-{{{baseScadCode}}}
-\`\`\`
-
-User's Comment:
-"{{{userComment}}}"
-
-Your response MUST be a JSON object conforming to the output schema.
-
-Annotated Image:
-{{media url=annotatedImage}}`,
+const Viewer3D = dynamic(() => import('@/components/viewer-3d').then(mod => mod.Viewer3D), {
+  ssr: false,
+  loading: () => <Skeleton className="w-full h-full" />
 });
 
-const refineScadCodeFlow = ai.defineFlow(
-  {
-    name: 'refineScadCodeFlow',
-    inputSchema: RefineScadCodeInputSchema,
-    outputSchema: RefineScadCodeOutputSchema,
-  },
-  async (input) => {
-    const { output } = await ai.generate({
-      model: 'googleai/gemini-1.5-pro',
-      prompt: refineScadPrompt,
-      input: input,
-    });
-    return output!;
-  }
-);
+const defaultScadCode = `/*
+  Welcome to SculptGen AI!
+  
+  Start by describing a 3D object in the
+  chat box below. You can then ask for
+  modifications.
+
+  Example: "Create a 20mm cube."
+  Then: "Now, put a 5mm hole through it."
+*/
+
+rotate([0, 0, 30])
+  cube(15, center=true);
+`;
+
+type ChatMessage = z.infer<typeof ChatMessageSchema>;
+
+export default function Home() {
+  const [scadCode, setScadCode] = useState<string>(defaultScadCode);
+  const [currentMessage, setCurrentMessage] = useState<string>('');
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([
+    {
+      role: 'assistant',
+      content: "Hi! I'm SculptGen AI. Describe a 3D object you'd like to create.",
+    },
+  ]);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const { toast } = useToast();
+  const [viewerKey, setViewerKey] = useState(0);
+
+  const { user } = useUser();
+  const { firestore } = useFirebase();
+
+  const viewerRef = useRef<Viewer3DRef>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Scroll to the bottom of the chat history when it updates
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [chatHistory]);
+
+  const handleSendMessage = async () => {
+    if (!currentMessage.trim()) return;
+
+    const newUserMessage: ChatMessage = { role: 'user', content: currentMessage };
+    setChatHistory(prev => [...prev, newUserMessage]);
+    setCurrentMessage('');
+    setIsGenerating(true);
+
+    try {
+      const result = await chatScad({
+        history: [...chatHistory, newUserMessage],
+        currentScadCode: scadCode,
+      });
+
+      if (result.scadCode && result.responseText) {
+        setScadCode(result.scadCode);
+        const newAssistantMessage: ChatMessage = { role: 'assistant', content: result.responseText };
+        setChatHistory(prev => [...prev, newAssistantMessage]);
+      } else {
+        throw new Error('Invalid response from AI.');
+      }
+    } catch (error) {
+      console.error('Error in chat interaction:', error);
+      const errorMessage: ChatMessage = {
+        role: 'assistant',
+        content: "Sorry, I encountered an error. Please try again.",
+      };
+      setChatHistory(prev => [...prev, errorMessage]);
+      toast({
+        variant: 'destructive',
+        title: 'Interaction Error',
+        description: 'Failed to get a response from the AI. Please try again.',
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+  
+  const handleSaveProject = async () => {
+    if (!user) {
+      toast({
+        variant: 'destructive',
+        title: 'Authentication Required',
+        description: 'You must be logged in to save a project.',
+      });
+      return;
+    }
+
+    try {
+      const projectRef = doc(firestore, 'projects', 'current_design');
+      await setDoc(projectRef, {
+        userId: user.uid,
+        scadCode: scadCode,
+        prompt: chatHistory.filter(m => m.role === 'user').slice(-1)[0]?.content || '',
+        updatedAt: serverTimestamp(),
+      });
+      toast({
+        title: 'Project Synced!',
+        description: 'Your latest design is available on your local machine.',
+      });
+    } catch (error) {
+      console.error('Error saving project:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Sync Error',
+        description: 'Failed to sync project. Please check your setup.',
+      });
+    }
+  };
 
 
-export async function refineScadCode(
-  input: RefineScadCodeInput
-): Promise<RefineScadCodeOutput> {
-  return refineScadCodeFlow(input);
+  return (
+    <div className="flex h-screen flex-col bg-background text-foreground font-body">
+      <Header />
+      <div className="flex flex-1 overflow-hidden">
+        <aside className="w-[400px] flex-shrink-0 border-r border-border bg-card flex flex-col">
+          <div className="p-4 border-b border-border flex items-center justify-between">
+            <h2 className="text-lg font-headline font-semibold flex items-center gap-2">
+              <Wand2 size={20} />
+              Design Chat
+            </h2>
+             <Button variant={"outline"} size="sm" onClick={handleSaveProject} disabled={isGenerating}>
+                 Sync to Local
+              </Button>
+          </div>
+
+          <ScrollArea className="flex-1" ref={chatContainerRef}>
+            <div className="p-4 space-y-4">
+              {chatHistory.map((message, index) => (
+                <div key={index} className={cn(
+                  "flex items-start gap-3",
+                  message.role === 'user' ? 'justify-end' : 'justify-start'
+                )}>
+                  {message.role === 'assistant' && (
+                    <div className="bg-primary/10 p-2 rounded-full">
+                      <Bot size={16} className="text-primary" />
+                    </div>
+                  )}
+                  <div className={cn(
+                    "p-3 rounded-lg max-w-sm",
+                    message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+                  )}>
+                    <p className="text-sm">{message.content}</p>
+                  </div>
+                  {message.role === 'user' && (
+                     <div className="bg-muted p-2 rounded-full">
+                      <User size={16} className="text-foreground" />
+                    </div>
+                  )}
+                </div>
+              ))}
+              {isGenerating && (
+                <div className="flex items-start gap-3 justify-start">
+                   <div className="bg-primary/10 p-2 rounded-full">
+                      <Bot size={16} className="text-primary" />
+                    </div>
+                    <div className="p-3 rounded-lg bg-muted flex items-center gap-2">
+                        <Loader2 size={16} className="animate-spin" />
+                        <p className="text-sm text-muted-foreground">Thinking...</p>
+                    </div>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+          
+          <div className="p-4 border-t border-border">
+            <div className="relative">
+                <Textarea
+                    placeholder="e.g., Make the base wider"
+                    value={currentMessage}
+                    onChange={(e) => setCurrentMessage(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSendMessage();
+                        }
+                    }}
+                    disabled={isGenerating}
+                    className="pr-12 min-h-[50px] font-body"
+                />
+                <Button 
+                    type="submit" 
+                    size="icon" 
+                    className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8"
+                    onClick={handleSendMessage}
+                    disabled={isGenerating || !currentMessage.trim()}
+                >
+                    <Send size={16}/>
+                </Button>
+            </div>
+          </div>
+        </aside>
+        <main className="flex-1 grid grid-cols-1">
+          <div className="bg-background flex flex-col h-full overflow-hidden">
+             <div className="p-3 border-b border-border flex-shrink-0">
+               <h2 className="text-base font-headline font-semibold">3D Preview</h2>
+            </div>
+            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={false} />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
 }

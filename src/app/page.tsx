@@ -1,22 +1,20 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/header';
-import { PromptForm } from '@/components/prompt-form';
 import { Button } from '@/components/ui/button';
-import { generateScadCodeFromPrompt } from '@/ai/flows/generate-scad-code-from-prompt';
-import { refineScadCode } from '@/ai/flows/refine-scad-code-from-image';
+import { chatScad } from '@/ai/flows/chat-scad-flow';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Bot, Brush, X, Check, Loader2 } from 'lucide-react';
+import { Bot, User, Send, Loader2, Wand2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFirebase, useUser } from '@/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import type { Viewer3DRef } from '@/components/viewer-3d';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
+import type { ChatMessage } from '@/ai/schema';
 
 const Viewer3D = dynamic(() => import('@/components/viewer-3d').then(mod => mod.Viewer3D), {
   ssr: false,
@@ -26,13 +24,12 @@ const Viewer3D = dynamic(() => import('@/components/viewer-3d').then(mod => mod.
 const defaultScadCode = `/*
   Welcome to SculptGen AI!
   
-  Describe a 3D object in the prompt box
-  on the left, and watch the OpenSCAD
-  code and 3D preview generate in
-  real-time.
+  Start by describing a 3D object in the
+  chat box below. You can then ask for
+  modifications.
 
-  Example: "a 20mm cube with a 5mm
-  hole through the center"
+  Example: "Create a 20mm cube."
+  Then: "Now, put a 5mm hole through it."
 */
 
 rotate([0, 0, 30])
@@ -41,7 +38,13 @@ rotate([0, 0, 30])
 
 export default function Home() {
   const [scadCode, setScadCode] = useState<string>(defaultScadCode);
-  const [prompt, setPrompt] = useState<string>('');
+  const [currentMessage, setCurrentMessage] = useState<string>('');
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([
+    {
+      role: 'assistant',
+      content: "Hi! I'm SculptGen AI. Describe a 3D object you'd like to create.",
+    },
+  ]);
   const [isGenerating, setIsGenerating] = useState(false);
   const { toast } = useToast();
   const [viewerKey, setViewerKey] = useState(0);
@@ -49,88 +52,54 @@ export default function Home() {
   const { user } = useUser();
   const { firestore } = useFirebase();
 
-  const [isRefineMode, setIsRefineMode] = useState(false);
-  const [isRefineDialogOpen, setIsRefineDialogOpen] = useState(false);
-  const [refineComment, setRefineComment] = useState('');
   const viewerRef = useRef<Viewer3DRef>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
 
-  const handlePromptSubmit = async (submittedPrompt: string) => {
-    setPrompt(submittedPrompt);
+  useEffect(() => {
+    // Scroll to the bottom of the chat history when it updates
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [chatHistory]);
+
+  const handleSendMessage = async () => {
+    if (!currentMessage.trim()) return;
+
+    const newUserMessage: ChatMessage = { role: 'user', content: currentMessage };
+    setChatHistory(prev => [...prev, newUserMessage]);
+    setCurrentMessage('');
     setIsGenerating(true);
-    setScadCode('// Generating code from prompt...');
 
     try {
-      const result = await generateScadCodeFromPrompt({ description: submittedPrompt });
-      if (result.scadCode) {
+      const result = await chatScad({
+        history: [...chatHistory, newUserMessage],
+        currentScadCode: scadCode,
+      });
+
+      if (result.scadCode && result.responseText) {
         setScadCode(result.scadCode);
+        const newAssistantMessage: ChatMessage = { role: 'assistant', content: result.responseText };
+        setChatHistory(prev => [...prev, newAssistantMessage]);
+      } else {
+        throw new Error('Invalid response from AI.');
       }
     } catch (error) {
-      console.error('Error generating SCAD code:', error);
+      console.error('Error in chat interaction:', error);
+      const errorMessage: ChatMessage = {
+        role: 'assistant',
+        content: "Sorry, I encountered an error. Please try again.",
+      };
+      setChatHistory(prev => [...prev, errorMessage]);
       toast({
         variant: 'destructive',
-        title: 'Generation Error',
-        description: 'Failed to generate SCAD code. Please try again.',
+        title: 'Interaction Error',
+        description: 'Failed to get a response from the AI. Please try again.',
       });
-      setScadCode('// An error occurred. Please try again.');
     } finally {
       setIsGenerating(false);
     }
   };
-
-  const handleRefineSubmit = async () => {
-    if (!viewerRef.current) return;
-    
-    const annotatedImage = viewerRef.current.getCombinedImage();
-    if (!annotatedImage) {
-        toast({
-            variant: 'destructive',
-            title: 'Refinement Error',
-            description: 'Could not capture the annotated image.',
-        });
-        return;
-    }
-
-    setIsRefineDialogOpen(false);
-    setIsGenerating(true);
-    setIsRefineMode(false);
-    setScadCode('// Refining model based on your drawing and comment...');
-
-    try {
-        const result = await refineScadCode({
-            baseScadCode: scadCode,
-            userComment: refineComment,
-            annotatedImage: annotatedImage,
-        });
-
-        if (result.scadCode) {
-            setScadCode(result.scadCode);
-        }
-    } catch (error) {
-        console.error('Error refining SCAD code:', error);
-        toast({
-            variant: 'destructive',
-            title: 'Refinement Error',
-            description: 'Failed to refine SCAD code. Please try again.',
-        });
-        setScadCode('// An error occurred during refinement. Please try again.');
-    } finally {
-        setIsGenerating(false);
-        setRefineComment('');
-        viewerRef.current.clearDrawing();
-    }
-  };
   
-  const handleExportSTL = () => {
-    setViewerKey(prev => prev + 1); // Remounts viewer to trigger export
-    setTimeout(() => {
-      window.dispatchEvent(new CustomEvent('export-stl'));
-    }, 100);
-  };
-  
-  const handleExportPNG = () => {
-    window.dispatchEvent(new CustomEvent('export-png'));
-  };
-
   const handleSaveProject = async () => {
     if (!user) {
       toast({
@@ -146,19 +115,19 @@ export default function Home() {
       await setDoc(projectRef, {
         userId: user.uid,
         scadCode: scadCode,
-        prompt: prompt,
+        prompt: chatHistory.filter(m => m.role === 'user').slice(-1)[0]?.content || '',
         updatedAt: serverTimestamp(),
       });
       toast({
-        title: 'Project Saved!',
-        description: 'Your design has been saved to the cloud.',
+        title: 'Project Synced!',
+        description: 'Your latest design is available on your local machine.',
       });
     } catch (error) {
       console.error('Error saving project:', error);
       toast({
         variant: 'destructive',
-        title: 'Save Error',
-        description: 'Failed to save project. Please try again.',
+        title: 'Sync Error',
+        description: 'Failed to sync project. Please check your setup.',
       });
     }
   };
@@ -168,80 +137,92 @@ export default function Home() {
     <div className="flex h-screen flex-col bg-background text-foreground font-body">
       <Header />
       <div className="flex flex-1 overflow-hidden">
-        <aside className="w-[350px] flex-shrink-0 border-r border-border bg-card flex flex-col">
+        <aside className="w-[400px] flex-shrink-0 border-r border-border bg-card flex flex-col">
           <div className="p-4 border-b border-border flex items-center justify-between">
             <h2 className="text-lg font-headline font-semibold flex items-center gap-2">
-              <Bot size={20} />
-              AI Controls
+              <Wand2 size={20} />
+              Design Chat
             </h2>
-             <Button variant={isRefineMode ? "default" : "outline"} size="sm" onClick={() => setIsRefineMode(!isRefineMode)} disabled={isGenerating}>
-                  <Brush size={16} />
+             <Button variant={"outline"} size="sm" onClick={handleSaveProject} disabled={isGenerating}>
+                 Sync to Local
               </Button>
           </div>
 
-          <ScrollArea className="flex-1">
-            {isRefineMode ? (
-                 <div className="p-4 text-center">
-                    <h3 className="font-semibold text-lg mb-2">Refine Mode</h3>
-                    <p className="text-sm text-muted-foreground mb-4">Draw on the 3D preview to highlight the area you want to change.</p>
-                    <div className="grid grid-cols-2 gap-2">
-                        <Button variant="outline" onClick={() => viewerRef.current?.clearDrawing()}>
-                            <X className="mr-2 h-4 w-4"/> Clear
-                        </Button>
-                        <Button onClick={() => setIsRefineDialogOpen(true)}>
-                            <Check className="mr-2 h-4 w-4"/> Continue
-                        </Button>
+          <ScrollArea className="flex-1" ref={chatContainerRef}>
+            <div className="p-4 space-y-4">
+              {chatHistory.map((message, index) => (
+                <div key={index} className={cn(
+                  "flex items-start gap-3",
+                  message.role === 'user' ? 'justify-end' : 'justify-start'
+                )}>
+                  {message.role === 'assistant' && (
+                    <div className="bg-primary/10 p-2 rounded-full">
+                      <Bot size={16} className="text-primary" />
                     </div>
-                 </div>
-            ) : (
-                <div className="p-4">
-                <PromptForm
-                    onSubmit={handlePromptSubmit}
-                    isGenerating={isGenerating}
-                    prompt={prompt}
-                    setPrompt={setPrompt}
-                />
+                  )}
+                  <div className={cn(
+                    "p-3 rounded-lg max-w-sm",
+                    message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+                  )}>
+                    <p className="text-sm">{message.content}</p>
+                  </div>
+                  {message.role === 'user' && (
+                     <div className="bg-muted p-2 rounded-full">
+                      <User size={16} className="text-foreground" />
+                    </div>
+                  )}
                 </div>
-            )}
+              ))}
+              {isGenerating && (
+                <div className="flex items-start gap-3 justify-start">
+                   <div className="bg-primary/10 p-2 rounded-full">
+                      <Bot size={16} className="text-primary" />
+                    </div>
+                    <div className="p-3 rounded-lg bg-muted flex items-center gap-2">
+                        <Loader2 size={16} className="animate-spin" />
+                        <p className="text-sm text-muted-foreground">Thinking...</p>
+                    </div>
+                </div>
+              )}
+            </div>
           </ScrollArea>
+          
+          <div className="p-4 border-t border-border">
+            <div className="relative">
+                <Textarea
+                    placeholder="e.g., Make the base wider"
+                    value={currentMessage}
+                    onChange={(e) => setCurrentMessage(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSendMessage();
+                        }
+                    }}
+                    disabled={isGenerating}
+                    className="pr-12 min-h-[50px] font-body"
+                />
+                <Button 
+                    type="submit" 
+                    size="icon" 
+                    className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8"
+                    onClick={handleSendMessage}
+                    disabled={isGenerating || !currentMessage.trim()}
+                >
+                    <Send size={16}/>
+                </Button>
+            </div>
+          </div>
         </aside>
         <main className="flex-1 grid grid-cols-1">
           <div className="bg-background flex flex-col h-full overflow-hidden">
              <div className="p-3 border-b border-border flex-shrink-0">
                <h2 className="text-base font-headline font-semibold">3D Preview</h2>
             </div>
-            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={isRefineMode} />
+            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={false} />
           </div>
         </main>
       </div>
-      <Dialog open={isRefineDialogOpen} onOpenChange={setIsRefineDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Describe Your Changes</DialogTitle>
-            <DialogDescription>
-              Explain what you want to change about the area you highlighted.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="refine-comment">Your Comment</Label>
-              <Textarea
-                id="refine-comment"
-                placeholder="e.g., 'Make this part taller' or 'Add a hole here.'"
-                value={refineComment}
-                onChange={(e) => setRefineComment(e.target.value)}
-                className="min-h-[100px]"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="submit" onClick={handleRefineSubmit} disabled={isGenerating}>
-              {isGenerating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Submit Refinement
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
