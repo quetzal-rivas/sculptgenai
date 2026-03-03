@@ -38,10 +38,12 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(({ scadCode, isDr
   const { stl, error, isLoading, renderScad, getStlBlob } = useScadWorker();
 
   useEffect(() => {
-    if (scadCode) {
+    // Don't try to render until the worker has signaled it's ready.
+    // The worker sets isLoading to false once the WASM is initialized.
+    if (scadCode && !isLoading) {
       renderScad(scadCode);
     }
-  }, [scadCode, renderScad]);
+  }, [scadCode, isLoading, renderScad]);
   
   const handleExportSTL = async () => {
     const blob = await getStlBlob(scadCode);
@@ -179,7 +181,6 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(({ scadCode, isDr
       renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
       rendererRef.current = renderer;
     } catch (e: any) {
-      // Don't log to console, as we are displaying the error in the UI.
       setWebglError(`Error creating WebGL context. Your browser or environment may not support WebGL, or it might be disabled.`);
       return;
     }
