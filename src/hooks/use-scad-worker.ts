@@ -18,13 +18,13 @@ export function useScadWorker() {
       console.log('[SCAD Worker] Initializing...');
       let scadEngine;
       let isReady = false;
-      const baseUrl = 'https://cdn.jsdelivr.net/gh/openscad/openscad-wasm@v0.0.2-alpha/dist';
+      const baseUrl = 'https://cdn.jsdelivr.net/gh/StlVault/openscad-wasm@v0.0.4-alpha';
       
       const readyPromise = new Promise((resolve) => {
         self.Module = {
           locateFile: (path) => {
-            const fullPath = \`\${baseUrl}/\${path}\`;
-            console.log(\`[SCAD Worker] Locating file: \${path} -> \${fullPath}\`);
+            const fullPath = baseUrl + '/' + path;
+            console.log('[SCAD Worker] Locating file: ' + path + ' -> ' + fullPath);
             return fullPath;
           },
           onRuntimeInitialized: async () => {
@@ -52,10 +52,10 @@ export function useScadWorker() {
         };
 
         try {
-            const scriptUrl = \`\${baseUrl}/openscad.js\`;
-            console.log(\`[SCAD Worker] Attempting to import engine script from: \${scriptUrl}\`);
+            const scriptUrl = baseUrl + '/openscad.js';
+            console.log('[SCAD Worker] Attempting to import engine script from: ' + scriptUrl);
             importScripts(scriptUrl);
-            console.log(\`[SCAD Worker] SUCCESS: Imported engine script.\`);
+            console.log('[SCAD Worker] SUCCESS: Imported engine script.');
         } catch(e) {
             const errorMessage = e instanceof Error ? e.message : String(e);
             const detailedError = "FATAL: Failed to load OpenSCAD engine script (openscad.js). Please check network connection and CDN. Original error: " + errorMessage;
@@ -85,7 +85,7 @@ export function useScadWorker() {
             const startTime = performance.now();
             const { stl } = await scadEngine.compile(scadCode, { output: 'stl' });
             const endTime = performance.now();
-            console.log(\`[SCAD Worker] SUCCESS: Compilation finished in \${(endTime - startTime).toFixed(2)}ms. STL size: \${stl.byteLength} bytes.\`);
+            console.log('[SCAD Worker] SUCCESS: Compilation finished in ' + (endTime - startTime).toFixed(2) + 'ms. STL size: ' + stl.byteLength + ' bytes.');
             
             if (getBlob) {
                 console.log('[SCAD Worker] Creating STL blob and posting back to main thread.');
