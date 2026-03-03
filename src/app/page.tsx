@@ -49,13 +49,22 @@ export default function Home() {
   const { toast } = useToast();
   const [viewerKey, setViewerKey] = useState(0);
   const [isPanelVisible, setIsPanelVisible] = useState(true);
-  const [viewerTheme, setViewerTheme] = useState<'light' | 'dark'>('dark');
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
 
   const { user } = useUser();
   const { firestore } = useFirebase();
 
   const viewerRef = useRef<Viewer3DRef>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
+  
+  useEffect(() => {
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [theme]);
+
 
   useEffect(() => {
     // Scroll to the bottom of the chat history when it updates
@@ -229,12 +238,12 @@ export default function Home() {
           <div className="bg-background flex flex-col h-full overflow-hidden">
              <div className="p-3 border-b border-border flex-shrink-0 flex items-center justify-between">
                <h2 className="text-base font-headline font-semibold">3D Preview</h2>
-               <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setViewerTheme(viewerTheme === 'dark' ? 'light' : 'dark')}>
-                {viewerTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-                <span className="sr-only">Toggle Viewer Theme</span>
+               <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+                {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+                <span className="sr-only">Toggle App Theme</span>
                </Button>
             </div>
-            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={false} theme={viewerTheme} />
+            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={false} theme={theme} />
           </div>
         </main>
       </div>
