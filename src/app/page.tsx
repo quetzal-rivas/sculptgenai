@@ -8,7 +8,7 @@ import { generateScadCodeFromPrompt } from '@/ai/flows/generate-scad-code-from-p
 import { refineScadCode } from '@/ai/flows/refine-scad-code-from-image';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Bot, Download, FilePlus, Folder, Image, Save, Settings, Share2, Brush, X, Check, Loader2 } from 'lucide-react';
+import { Bot, Brush, X, Check, Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFirebase, useUser } from '@/firebase';
@@ -126,7 +126,7 @@ export default function Home() {
       window.dispatchEvent(new CustomEvent('export-stl'));
     }, 100);
   };
-
+  
   const handleExportPNG = () => {
     window.dispatchEvent(new CustomEvent('export-png'));
   };
@@ -204,30 +204,6 @@ export default function Home() {
                 </div>
             )}
           </ScrollArea>
-           <div className="p-4 border-t border-border space-y-4">
-              <div>
-                <h3 className="text-base font-headline font-medium mb-2 flex items-center gap-2"><Download size={18}/> Export</h3>
-                 <div className="grid grid-cols-2 gap-2">
-                    <Button variant="outline" size="sm" onClick={handleExportSTL}>
-                        <Download size={16} className="mr-2" />
-                        STL
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleExportPNG}>
-                        <Image size={16} className="mr-2" />
-                        PNG
-                    </Button>
-                </div>
-              </div>
-               <div>
-                <h3 className="text-base font-headline font-medium mb-2 flex items-center gap-2"><Settings size={18} /> Project</h3>
-                <div className="grid grid-cols-2 gap-2">
-                    <Button variant="outline" size="sm"><FilePlus size={16} className="mr-2" /> New</Button>
-                    <Button variant="outline" size="sm" onClick={handleSaveProject}><Save size={16} className="mr-2" /> Save</Button>
-                    <Button variant="outline" size="sm"><Folder size={16} className="mr-2" /> Projects</Button>
-                    <Button variant="outline" size="sm"><Share2 size={16} className="mr-2" /> Share</Button>
-                </div>
-              </div>
-           </div>
         </aside>
         <main className="flex-1 grid grid-cols-1">
           <div className="bg-background flex flex-col h-full overflow-hidden">
