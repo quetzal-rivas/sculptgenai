@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { chatScad } from '@/ai/flows/chat-scad-flow';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Bot, User, Send, Loader2, Wand2 } from 'lucide-react';
+import { Bot, User, Send, Loader2, Wand2, ChevronLeft, ChevronRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFirebase, useUser } from '@/firebase';
@@ -48,6 +48,7 @@ export default function Home() {
   const [isGenerating, setIsGenerating] = useState(false);
   const { toast } = useToast();
   const [viewerKey, setViewerKey] = useState(0);
+  const [isPanelVisible, setIsPanelVisible] = useState(true);
 
   const { user } = useUser();
   const { firestore } = useFirebase();
@@ -137,84 +138,93 @@ export default function Home() {
     <div className="flex h-screen flex-col bg-background text-foreground font-body">
       <Header />
       <div className="flex flex-1 overflow-hidden">
-        <aside className="w-[400px] flex-shrink-0 border-r border-border bg-card flex flex-col">
-          <div className="p-4 border-b border-border flex items-center justify-between">
-            <h2 className="text-lg font-headline font-semibold flex items-center gap-2">
-              <Wand2 size={20} />
-              Design Chat
-            </h2>
-             <Button variant={"outline"} size="sm" onClick={handleSaveProject} disabled={isGenerating}>
-                 Sync to Local
-              </Button>
-          </div>
+        {isPanelVisible && (
+          <aside className="w-[400px] flex-shrink-0 border-r border-border bg-card flex flex-col">
+            <div className="p-4 border-b border-border flex items-center">
+              <h2 className="text-lg font-headline font-semibold flex items-center gap-2">
+                <Wand2 size={20} />
+                Design Chat
+              </h2>
+            </div>
 
-          <ScrollArea className="flex-1" ref={chatContainerRef}>
-            <div className="p-4 space-y-4">
-              {chatHistory.map((message, index) => (
-                <div key={index} className={cn(
-                  "flex items-start gap-3",
-                  message.role === 'user' ? 'justify-end' : 'justify-start'
-                )}>
-                  {message.role === 'assistant' && (
-                    <div className="bg-primary/10 p-2 rounded-full">
-                      <Bot size={16} className="text-primary" />
-                    </div>
-                  )}
-                  <div className={cn(
-                    "p-3 rounded-lg max-w-sm",
-                    message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+            <ScrollArea className="flex-1" ref={chatContainerRef}>
+              <div className="p-4 space-y-4">
+                {chatHistory.map((message, index) => (
+                  <div key={index} className={cn(
+                    "flex items-start gap-3",
+                    message.role === 'user' ? 'justify-end' : 'justify-start'
                   )}>
-                    <p className="text-sm">{message.content}</p>
+                    {message.role === 'assistant' && (
+                      <div className="bg-primary/10 p-2 rounded-full">
+                        <Bot size={16} className="text-primary" />
+                      </div>
+                    )}
+                    <div className={cn(
+                      "p-3 rounded-lg max-w-sm",
+                      message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+                    )}>
+                      <p className="text-sm">{message.content}</p>
+                    </div>
+                    {message.role === 'user' && (
+                      <div className="bg-muted p-2 rounded-full">
+                        <User size={16} className="text-foreground" />
+                      </div>
+                    )}
                   </div>
-                  {message.role === 'user' && (
-                     <div className="bg-muted p-2 rounded-full">
-                      <User size={16} className="text-foreground" />
-                    </div>
-                  )}
-                </div>
-              ))}
-              {isGenerating && (
-                <div className="flex items-start gap-3 justify-start">
-                   <div className="bg-primary/10 p-2 rounded-full">
-                      <Bot size={16} className="text-primary" />
-                    </div>
-                    <div className="p-3 rounded-lg bg-muted flex items-center gap-2">
-                        <Loader2 size={16} className="animate-spin" />
-                        <p className="text-sm text-muted-foreground">Thinking...</p>
-                    </div>
-                </div>
-              )}
+                ))}
+                {isGenerating && (
+                  <div className="flex items-start gap-3 justify-start">
+                    <div className="bg-primary/10 p-2 rounded-full">
+                        <Bot size={16} className="text-primary" />
+                      </div>
+                      <div className="p-3 rounded-lg bg-muted flex items-center gap-2">
+                          <Loader2 size={16} className="animate-spin" />
+                          <p className="text-sm text-muted-foreground">Thinking...</p>
+                      </div>
+                  </div>
+                )}
+              </div>
+            </ScrollArea>
+            
+            <div className="p-4 border-t border-border">
+              <div className="relative">
+                  <Textarea
+                      placeholder="e.g., Make the base wider"
+                      value={currentMessage}
+                      onChange={(e) => setCurrentMessage(e.target.value)}
+                      onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              handleSendMessage();
+                          }
+                      }}
+                      disabled={isGenerating}
+                      className="pr-12 min-h-[50px] font-body"
+                  />
+                  <Button 
+                      type="submit" 
+                      size="icon" 
+                      className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8"
+                      onClick={handleSendMessage}
+                      disabled={isGenerating || !currentMessage.trim()}
+                  >
+                      <Send size={16}/>
+                  </Button>
+              </div>
             </div>
-          </ScrollArea>
-          
-          <div className="p-4 border-t border-border">
-            <div className="relative">
-                <Textarea
-                    placeholder="e.g., Make the base wider"
-                    value={currentMessage}
-                    onChange={(e) => setCurrentMessage(e.target.value)}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault();
-                            handleSendMessage();
-                        }
-                    }}
-                    disabled={isGenerating}
-                    className="pr-12 min-h-[50px] font-body"
-                />
-                <Button 
-                    type="submit" 
-                    size="icon" 
-                    className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8"
-                    onClick={handleSendMessage}
-                    disabled={isGenerating || !currentMessage.trim()}
-                >
-                    <Send size={16}/>
-                </Button>
-            </div>
-          </div>
-        </aside>
-        <main className="flex-1 grid grid-cols-1">
+          </aside>
+        )}
+        <main className="flex-1 grid grid-cols-1 relative">
+           <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setIsPanelVisible(!isPanelVisible)}
+            className="absolute top-1/2 -translate-y-1/2 z-10 h-24 w-6 rounded-l-none border-l-0"
+            style={{left: 0}}
+          >
+            {isPanelVisible ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+          </Button>
+
           <div className="bg-background flex flex-col h-full overflow-hidden">
              <div className="p-3 border-b border-border flex-shrink-0">
                <h2 className="text-base font-headline font-semibold">3D Preview</h2>
