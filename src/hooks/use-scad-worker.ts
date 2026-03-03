@@ -15,7 +15,8 @@ const workerScript = `
         importScripts('/openscad.wasm.js');
         openscad = await self.openscad();
       } catch (error) {
-        self.postMessage({ error: 'Failed to load OpenSCAD engine. Make sure openscad.wasm.js is in the public directory.' });
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        self.postMessage({ error: 'Failed to load OpenSCAD engine. This often means \\'openscad.wasm\\' is missing. Please ensure both \\'openscad.wasm.js\\' and \\'openscad.wasm\\' are in the public/ directory. Original error: ' + errorMessage });
         return;
       } finally {
         self.postMessage({ isLoading: false });
