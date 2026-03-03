@@ -19,15 +19,17 @@ export interface Viewer3DRef {
 interface Viewer3DProps {
   scadCode: string;
   isDrawingEnabled: boolean;
+  theme: 'light' | 'dark';
 }
 
-export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(({ scadCode, isDrawingEnabled }, ref) => {
+export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(({ scadCode, isDrawingEnabled, theme = 'dark' }, ref) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const gridRef = useRef<THREE.GridHelper | null>(null);
 
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
   const isDrawingRef = useRef(false);
@@ -184,7 +186,6 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(({ scadCode, isDr
 
     // Scene
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('hsl(var(--background))');
     sceneRef.current = scene;
 
     // Camera
@@ -208,10 +209,6 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(({ scadCode, isDr
     const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
     directionalLight.position.set(50, 50, 50);
     scene.add(directionalLight);
-
-    // Grid Helper
-    const gridHelper = new THREE.GridHelper(100, 20, 0xaaaaaa, 0x555555);
-    scene.add(gridHelper);
 
     // Handle Resize
     const handleResize = () => {
@@ -252,6 +249,24 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(({ scadCode, isDr
       renderer.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    if (sceneRef.current) {
+      if (gridRef.current) {
+        sceneRef.current.remove(gridRef.current);
+        gridRef.current.dispose();
+      }
+
+      if (theme === 'dark') {
+        sceneRef.current.background = new THREE.Color('hsl(var(--background))');
+        gridRef.current = new THREE.GridHelper(100, 20, 0xaaaaaa, 0x555555);
+      } else {
+        sceneRef.current.background = new THREE.Color(0xf9f9f9);
+        gridRef.current = new THREE.GridHelper(100, 20, 0xaaaaaa, 0xe0e0e0);
+      }
+      sceneRef.current.add(gridRef.current);
+    }
+  }, [theme]);
 
   useEffect(() => {
     if (!sceneRef.current || !stl) return;

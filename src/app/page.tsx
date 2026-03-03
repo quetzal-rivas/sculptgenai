@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { chatScad } from '@/ai/flows/chat-scad-flow';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Bot, User, Send, Loader2, Wand2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Bot, User, Send, Loader2, Wand2, ChevronLeft, ChevronRight, Sun, Moon } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFirebase, useUser } from '@/firebase';
@@ -49,6 +49,7 @@ export default function Home() {
   const { toast } = useToast();
   const [viewerKey, setViewerKey] = useState(0);
   const [isPanelVisible, setIsPanelVisible] = useState(true);
+  const [viewerTheme, setViewerTheme] = useState<'light' | 'dark'>('dark');
 
   const { user } = useUser();
   const { firestore } = useFirebase();
@@ -226,10 +227,14 @@ export default function Home() {
           </Button>
 
           <div className="bg-background flex flex-col h-full overflow-hidden">
-             <div className="p-3 border-b border-border flex-shrink-0">
+             <div className="p-3 border-b border-border flex-shrink-0 flex items-center justify-between">
                <h2 className="text-base font-headline font-semibold">3D Preview</h2>
+               <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setViewerTheme(viewerTheme === 'dark' ? 'light' : 'dark')}>
+                {viewerTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+                <span className="sr-only">Toggle Viewer Theme</span>
+               </Button>
             </div>
-            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={false} />
+            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={false} theme={viewerTheme} />
           </div>
         </main>
       </div>
