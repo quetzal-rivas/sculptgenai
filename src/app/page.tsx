@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { chatScad } from '@/ai/flows/chat-scad-flow';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Bot, User, Send, Loader2, Wand2, ChevronLeft, ChevronRight, Sun, Moon } from 'lucide-react';
+import { Bot, User, Send, Loader2, Wand2, ChevronLeft, ChevronRight, Sun, Moon, MessageSquare, Code } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFirebase, useUser } from '@/firebase';
@@ -15,6 +15,9 @@ import type { Viewer3DRef } from '@/components/viewer-3d';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { ChatMessage } from '@/ai/schema';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CodeEditor } from '@/components/code-editor';
+
 
 const Viewer3D = dynamic(() => import('@/components/viewer-3d').then(mod => mod.Viewer3D), {
   ssr: false,
@@ -47,7 +50,6 @@ export default function Home() {
   ]);
   const [isGenerating, setIsGenerating] = useState(false);
   const { toast } = useToast();
-  const [viewerKey, setViewerKey] = useState(0);
   const [isPanelVisible, setIsPanelVisible] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
 
@@ -110,39 +112,6 @@ export default function Home() {
       setIsGenerating(false);
     }
   };
-  
-  const handleSaveProject = async () => {
-    if (!user) {
-      toast({
-        variant: 'destructive',
-        title: 'Authentication Required',
-        description: 'You must be logged in to save a project.',
-      });
-      return;
-    }
-
-    try {
-      const projectRef = doc(firestore, 'projects', 'current_design');
-      await setDoc(projectRef, {
-        userId: user.uid,
-        scadCode: scadCode,
-        prompt: chatHistory.filter(m => m.role === 'user').slice(-1)[0]?.content || '',
-        updatedAt: serverTimestamp(),
-      });
-      toast({
-        title: 'Project Synced!',
-        description: 'Your latest design is available on your local machine.',
-      });
-    } catch (error) {
-      console.error('Error saving project:', error);
-      toast({
-        variant: 'destructive',
-        title: 'Sync Error',
-        description: 'Failed to sync project. Please check your setup.',
-      });
-    }
-  };
-
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground font-body">
@@ -153,48 +122,68 @@ export default function Home() {
             <div className="p-4 border-b border-border flex items-center">
               <h2 className="text-lg font-headline font-semibold flex items-center gap-2">
                 <Wand2 size={20} />
-                Design Chat
+                AI Controls
               </h2>
             </div>
-
-            <ScrollArea className="flex-1" ref={chatContainerRef}>
-              <div className="p-4 space-y-4">
-                {chatHistory.map((message, index) => (
-                  <div key={index} className={cn(
-                    "flex items-start gap-3",
-                    message.role === 'user' ? 'justify-end' : 'justify-start'
-                  )}>
-                    {message.role === 'assistant' && (
-                      <div className="bg-primary/10 p-2 rounded-full">
-                        <Bot size={16} className="text-primary" />
-                      </div>
-                    )}
-                    <div className={cn(
-                      "p-3 rounded-lg max-w-sm",
-                      message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
-                    )}>
-                      <p className="text-sm">{message.content}</p>
-                    </div>
-                    {message.role === 'user' && (
-                      <div className="bg-muted p-2 rounded-full">
-                        <User size={16} className="text-foreground" />
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {isGenerating && (
-                  <div className="flex items-start gap-3 justify-start">
-                    <div className="bg-primary/10 p-2 rounded-full">
-                        <Bot size={16} className="text-primary" />
-                      </div>
-                      <div className="p-3 rounded-lg bg-muted flex items-center gap-2">
-                          <Loader2 size={16} className="animate-spin" />
-                          <p className="text-sm text-muted-foreground">Thinking...</p>
-                      </div>
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
+            
+            <Tabs defaultValue="chat" className="flex-1 flex flex-col min-h-0">
+                <TabsList className="flex-shrink-0 mx-4 mt-2 grid w-auto grid-cols-2">
+                    <TabsTrigger value="chat">
+                        <MessageSquare className="mr-2 h-4 w-4" />
+                        Chat
+                    </TabsTrigger>
+                    <TabsTrigger value="code">
+                        <Code className="mr-2 h-4 w-4" />
+                        Code
+                    </TabsTrigger>
+                </TabsList>
+                <TabsContent value="chat" className="flex-1 flex flex-col min-h-0">
+                    <ScrollArea className="flex-1" ref={chatContainerRef}>
+                        <div className="p-4 space-y-4">
+                          {chatHistory.map((message, index) => (
+                            <div key={index} className={cn(
+                              "flex items-start gap-3",
+                              message.role === 'user' ? 'justify-end' : 'justify-start'
+                            )}>
+                              {message.role === 'assistant' && (
+                                <div className="bg-primary/10 p-2 rounded-full">
+                                  <Bot size={16} className="text-primary" />
+                                </div>
+                              )}
+                              <div className={cn(
+                                "p-3 rounded-lg max-w-sm",
+                                message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+                              )}>
+                                <p className="text-sm">{message.content}</p>
+                              </div>
+                              {message.role === 'user' && (
+                                <div className="bg-muted p-2 rounded-full">
+                                  <User size={16} className="text-foreground" />
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                          {isGenerating && (
+                            <div className="flex items-start gap-3 justify-start">
+                              <div className="bg-primary/10 p-2 rounded-full">
+                                  <Bot size={16} className="text-primary" />
+                                </div>
+                                <div className="p-3 rounded-lg bg-muted flex items-center gap-2">
+                                    <Loader2 size={16} className="animate-spin" />
+                                    <p className="text-sm text-muted-foreground">Thinking...</p>
+                                </div>
+                            </div>
+                          )}
+                        </div>
+                    </ScrollArea>
+                </TabsContent>
+                <TabsContent value="code" className="flex-1 min-h-0">
+                    <CodeEditor
+                        value={scadCode}
+                        onChange={(newCode) => setScadCode(newCode)}
+                    />
+                </TabsContent>
+            </Tabs>
             
             <div className="p-4 border-t border-border">
               <div className="relative">
@@ -243,7 +232,7 @@ export default function Home() {
                 <span className="sr-only">Toggle App Theme</span>
                </Button>
             </div>
-            <Viewer3D key={viewerKey} ref={viewerRef} scadCode={scadCode} isDrawingEnabled={false} theme={theme} />
+            <Viewer3D ref={viewerRef} scadCode={scadCode} isDrawingEnabled={false} theme={theme} />
           </div>
         </main>
       </div>

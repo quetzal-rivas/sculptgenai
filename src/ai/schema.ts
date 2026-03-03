@@ -14,8 +14,11 @@ export const ChatScadInputSchema = z.object({
 });
 export type ChatScadInput = z.infer<typeof ChatScadInputSchema>;
 
-export const ChatScadOutputSchema = z.object({
+export const ScadCodeSchema = z.object({
   scadCode: z.string().describe('The generated or modified OpenSCAD code.'),
+});
+
+export const ChatScadOutputSchema = ScadCodeSchema.extend({
   responseText: z.string().describe('The AI assistant\'s textual response to the user.'),
 });
 export type ChatScadOutput = z.infer<typeof ChatScadOutputSchema>;
