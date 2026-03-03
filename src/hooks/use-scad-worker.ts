@@ -77,7 +77,6 @@ export function useScadWorker() {
         const { scadCode, getBlob } = e.data;
 
         if (scadCode) {
-          self.postMessage({ isLoading: true });
           console.log('[SCAD Worker] Compiling OpenSCAD code...');
           try {
             const startTime = performance.now();
@@ -87,17 +86,15 @@ export function useScadWorker() {
             
             if (getBlob) {
                 console.log('[SCAD Worker] Creating STL blob.');
-                self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }) });
+                self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }), isLoading: false });
             } else {
                 console.log('[SCAD Worker] Sending STL data back to main thread.');
-                self.postMessage({ stl }, [stl.buffer]);
+                self.postMessage({ stl, isLoading: false }, [stl.buffer]);
             }
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred during rendering.';
             console.error('[SCAD Worker] Compilation error:', errorMessage);
-            self.postMessage({ error: errorMessage });
-          } finally {
-            self.postMessage({ isLoading: false });
+            self.postMessage({ error: errorMessage, isLoading: false });
           }
         }
       };
