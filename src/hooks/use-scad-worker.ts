@@ -12,50 +12,73 @@ export function useScadWorker() {
 
 
   useEffect(() => {
+    // This script is run in a separate thread as a Web Worker.
     const workerScript = `
-      let scadEngine;
+      // This promise will resolve to the initialized OpenSCAD engine instance.
+      let scadEnginePromise;
 
-      self.onmessage = async (e) => {
-        const { scadCode, getBlob } = e.data;
-
-        if (!scadEngine) {
-          try {
-            self.postMessage({ isLoading: true });
-            
-            // Pre-configure the module for the OpenSCAD script.
-            // This is the standard Emscripten pattern to help the script find its .wasm file
-            // when running in a web worker.
-            self.Module = {
-              locateFile: (path) => {
-                if (path.endsWith('.wasm')) {
-                  return '${window.location.origin}/openscad.wasm';
-                }
-                return path;
+      // This function loads and initializes the OpenSCAD engine.
+      // It's called only once when the worker starts.
+      const initializeEngine = async () => {
+        try {
+          // This is the standard Emscripten pre-configuration pattern.
+          // We define the 'Module' object on the worker's global scope ('self').
+          // The 'openscad.wasm.js' script will look for this object upon loading.
+          self.Module = {
+            locateFile: (path) => {
+              // The script needs to know where to find its .wasm companion file.
+              // Since this worker is a blob, we must provide an absolute path.
+              if (path.endsWith('.wasm')) {
+                return '${window.location.origin}/openscad.wasm';
               }
-            };
+              return path;
+            },
+          };
 
-            importScripts('${window.location.origin}/openscad.wasm.js');
-            
-            if (typeof openscad !== 'function') {
-              throw new Error("The OpenSCAD engine initializer ('openscad' function) was not found. The 'openscad.wasm.js' script may have failed to load or execute properly.");
-            }
-            
-            // The engine will now initialize using the pre-configured Module object.
-            scadEngine = await openscad();
-
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : String(error);
-            self.postMessage({ error: 'Failed to load OpenSCAD engine. This often means \\'openscad.wasm\\' is missing. Please ensure both \\'openscad.wasm.js\\' and \\'openscad.wasm\\' are in the public/ directory. Original error: ' + errorMessage });
-            return;
-          } finally {
-            self.postMessage({ isLoading: false });
+          // importScripts synchronously loads and executes the script in the worker's scope.
+          importScripts('${window.location.origin}/openscad.wasm.js');
+          
+          // After the script runs, an 'openscad' function should be available globally.
+          if (typeof openscad !== 'function') {
+            throw new Error("The OpenSCAD engine initializer ('openscad' function) was not found. The 'openscad.wasm.js' script may have failed to load or execute properly.");
           }
+          
+          // Call the initializer to get the engine instance. This is an async operation.
+          const engine = await openscad();
+          return engine;
+
+        } catch (error) {
+          // If any part of the initialization fails, we post an error back to the main thread.
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          self.postMessage({ 
+            error: 'Failed to load OpenSCAD engine. This often means \\'openscad.wasm\\' is missing. Please ensure both \\'openscad.wasm.js\\' and \\'openscad.wasm\\' are in the public/ directory. Original error: ' + errorMessage,
+            isLoading: false 
+          });
+          return null;
         }
+      };
+
+      // Start the engine initialization as soon as the worker is created.
+      scadEnginePromise = initializeEngine();
+
+      // This handler processes messages from the main thread (e.g., requests to render code).
+      self.onmessage = async (e) => {
+        // Wait for the engine to be fully loaded and ready.
+        const scadEngine = await scadEnginePromise;
+        if (!scadEngine) {
+          // If the engine failed to load, do nothing. An error was already sent.
+          return;
+        }
+
+        const { scadCode, getBlob } = e.data;
 
         if (scadCode) {
           self.postMessage({ isLoading: true });
           try {
+            // Compile the OpenSCAD code to an STL.
             const { stl } = await scadEngine.compile(scadCode, { output: 'stl' });
+            
+            // Post the result back to the main thread.
             if (getBlob) {
                 self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }) });
             } else {
@@ -75,14 +98,20 @@ export function useScadWorker() {
     setWorker(workerInstance);
 
     workerInstance.onmessage = (e) => {
+      // We set isLoading to true when the worker starts, and only set it
+      // to false once we get a final state message (either an error or the initial STL).
+      if (e.data.isLoading === false) {
+        setIsLoading(false);
+      }
+      
       if (e.data.stl) {
         setStl(e.data.stl);
         setError(null);
+        setIsLoading(false); // Ensure loading is off on successful render
       } else if (e.data.error) {
         setError(e.data.error);
         setStl(null);
-      } else if (e.data.isLoading !== undefined) {
-        setIsLoading(e.data.isLoading);
+        setIsLoading(false); // Ensure loading is off on error
       } else if (e.data.stlBlob) {
         if (blobPromiseResolveRef.current) {
           blobPromiseResolveRef.current(e.data.stlBlob);
@@ -90,6 +119,9 @@ export function useScadWorker() {
         }
       }
     };
+    
+    // The initial loading state should be true until the worker confirms otherwise.
+    setIsLoading(true);
 
     return () => {
       workerInstance.terminate();
