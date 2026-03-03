@@ -11,10 +11,11 @@ const workerScript = `
     if (!openscad) {
       try {
         self.postMessage({ isLoading: true });
-        importScripts('https://unpkg.com/openscad-wasm@0.0.6/dist/openscad.wasm.js');
+        // Load the OpenSCAD engine from the local public directory
+        importScripts('/openscad.wasm.js');
         openscad = await self.openscad();
       } catch (error) {
-        self.postMessage({ error: 'Failed to load OpenSCAD engine.' });
+        self.postMessage({ error: 'Failed to load OpenSCAD engine. Make sure openscad.wasm.js is in the public directory.' });
         return;
       } finally {
         self.postMessage({ isLoading: false });

@@ -1,0 +1,5 @@
+Please download the OpenSCAD WASM script and place it in this 'public' directory.
+
+1. Download the file from: https://unpkg.com/openscad-wasm@0.0.6/dist/openscad.wasm.js
+2. Place the downloaded file into this 'public' directory.
+3. Make sure the filename is exactly 'openscad.wasm.js'.
