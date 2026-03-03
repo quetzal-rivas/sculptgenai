@@ -22,16 +22,21 @@ export function useScadWorker() {
           try {
             self.postMessage({ isLoading: true });
             
-            // Load the OpenSCAD engine. This is synchronous.
             importScripts('${window.location.origin}/openscad.wasm.js');
             
-            // After importScripts, a global 'openscad' function should be available.
             if (typeof openscad !== 'function') {
               throw new Error("The OpenSCAD engine initializer ('openscad' function) was not found. The 'openscad.wasm.js' script may have failed to load or execute properly.");
             }
 
-            // Call the initializer to get the actual engine instance.
-            scadEngine = await openscad();
+            // Explicitly tell the engine where to find its .wasm companion file.
+            scadEngine = await openscad({
+              locateFile: (path) => {
+                if (path.endsWith('.wasm')) {
+                  return '${window.location.origin}/openscad.wasm';
+                }
+                return path;
+              }
+            });
 
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : String(error);
