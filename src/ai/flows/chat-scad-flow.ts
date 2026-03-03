@@ -58,6 +58,9 @@ const chatScadFlow = ai.defineFlow(
       model: 'googleai/gemini-1.5-pro',
       prompt: chatScadPrompt,
       input: input,
+      config: {
+        response: { format: 'json' },
+      },
     });
     return output!;
   }
