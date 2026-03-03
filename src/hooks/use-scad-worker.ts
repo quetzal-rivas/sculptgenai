@@ -44,7 +44,8 @@ export function useScadWorker() {
               resolve(scadEngine);
             } catch (e) {
                 const errorMessage = e instanceof Error ? e.message : String(e);
-                self.postMessage({ error: 'Error during OpenSCAD engine startup: ' + errorMessage, isLoading: false });
+                const detailedError = "Failed to load OpenSCAD engine. This often means 'openscad.wasm' is missing. Please ensure both 'openscad.js' and 'openscad.wasm' are in the public/ directory. Original error: " + errorMessage;
+                self.postMessage({ error: detailedError, isLoading: false });
             }
           },
         };
@@ -52,11 +53,12 @@ export function useScadWorker() {
         // Load the main OpenSCAD script. Emscripten will automatically
         // use the Module object we defined for configuration.
         try {
-            importScripts('${window.location.origin}/openscad.wasm.js');
+            importScripts('${window.location.origin}/openscad.js');
         } catch(e) {
             const errorMessage = e instanceof Error ? e.message : String(e);
+            const detailedError = "Failed to load OpenSCAD engine script (openscad.js). Please ensure it and 'openscad.wasm' are in the public/ directory. Original error: " + errorMessage;
             self.postMessage({
-                 error: 'Failed to load OpenSCAD engine script (openscad.wasm.js). Please ensure it is in the public/ directory. Original error: ' + errorMessage,
+                 error: detailedError,
                  isLoading: false
             });
         }
