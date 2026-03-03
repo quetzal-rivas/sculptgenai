@@ -3,13 +3,12 @@
 import { useState, useRef } from 'react';
 import { Header } from '@/components/header';
 import { PromptForm } from '@/components/prompt-form';
-import { CodeEditor } from '@/components/code-editor';
 import { Button } from '@/components/ui/button';
 import { generateScadCodeFromPrompt } from '@/ai/flows/generate-scad-code-from-prompt';
 import { refineScadCode } from '@/ai/flows/refine-scad-code-from-image';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Bot, Code, Download, FilePlus, Folder, Image, Save, Settings, Share2, Brush, X, Check, Loader2 } from 'lucide-react';
+import { Bot, Download, FilePlus, Folder, Image, Save, Settings, Share2, Brush, X, Check, Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFirebase, useUser } from '@/firebase';
@@ -230,19 +229,7 @@ export default function Home() {
               </div>
            </div>
         </aside>
-        <main className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-px bg-border">
-          <div className="bg-background flex flex-col h-full overflow-hidden">
-            <div className="p-3 border-b border-border flex-shrink-0">
-              <h2 className="text-base font-headline font-semibold flex items-center gap-2">
-                <Code size={18} />
-                OpenSCAD Code
-              </h2>
-            </div>
-            <CodeEditor
-              value={scadCode}
-              onChange={setScadCode}
-            />
-          </div>
+        <main className="flex-1 grid grid-cols-1">
           <div className="bg-background flex flex-col h-full overflow-hidden">
              <div className="p-3 border-b border-border flex-shrink-0">
                <h2 className="text-base font-headline font-semibold">3D Preview</h2>
