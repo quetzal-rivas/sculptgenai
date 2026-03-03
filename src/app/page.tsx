@@ -24,20 +24,7 @@ const Viewer3D = dynamic(() => import('@/components/viewer-3d').then(mod => mod.
   loading: () => <Skeleton className="w-full h-full" />
 });
 
-const defaultScadCode = `/*
-  Welcome to SculptGen AI!
-  
-  Start by describing a 3D object in the
-  chat box below. You can then ask for
-  modifications.
-
-  Example: "Create a 20mm cube."
-  Then: "Now, put a 5mm hole through it."
-*/
-
-rotate([0, 0, 30])
-  cube(15, center=true);
-`;
+const defaultScadCode = `cube(10, center=true);`;
 
 export default function Home() {
   const [scadCode, setScadCode] = useState<string>(defaultScadCode);
