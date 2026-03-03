@@ -15,7 +15,7 @@ export function useScadWorker() {
     const workerScript = `
       let scadEngine;
       let isReady = false;
-      const baseUrl = 'https://cdn.jsdelivr.net/gh/StlVault/openscad-wasm@v0.0.3-alpha';
+      const baseUrl = 'https://cdn.jsdelivr.net/gh/openscad/openscad-wasm@master/dist';
       
       const readyPromise = new Promise((resolve) => {
         self.Module = {
