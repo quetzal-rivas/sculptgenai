@@ -2,45 +2,6 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-const workerScript = `
-  let openscad;
-
-  self.onmessage = async (e) => {
-    const { scadCode, getBlob } = e.data;
-
-    if (!openscad) {
-      try {
-        self.postMessage({ isLoading: true });
-        // Load the OpenSCAD engine from the local public directory
-        importScripts('/openscad.wasm.js');
-        openscad = await self.openscad();
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        self.postMessage({ error: 'Failed to load OpenSCAD engine. This often means \\'openscad.wasm\\' is missing. Please ensure both \\'openscad.wasm.js\\' and \\'openscad.wasm\\' are in the public/ directory. Original error: ' + errorMessage });
-        return;
-      } finally {
-        self.postMessage({ isLoading: false });
-      }
-    }
-
-    if (scadCode) {
-      self.postMessage({ isLoading: true });
-      try {
-        const { stl } = await openscad.compile(scadCode, { output: 'stl' });
-        if (getBlob) {
-            self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }) });
-        } else {
-            self.postMessage({ stl }, [stl.buffer]);
-        }
-      } catch (error) {
-        self.postMessage({ error: error.message || 'An unknown error occurred during rendering.' });
-      } finally {
-        self.postMessage({ isLoading: false });
-      }
-    }
-  };
-`;
-
 export function useScadWorker() {
   const [worker, setWorker] = useState<Worker | null>(null);
   const [stl, setStl] = useState<ArrayBuffer | null>(null);
@@ -51,6 +12,45 @@ export function useScadWorker() {
 
 
   useEffect(() => {
+    const workerScript = `
+      let openscad;
+
+      self.onmessage = async (e) => {
+        const { scadCode, getBlob } = e.data;
+
+        if (!openscad) {
+          try {
+            self.postMessage({ isLoading: true });
+            // Load the OpenSCAD engine from the local public directory using a full URL
+            importScripts('${window.location.origin}/openscad.wasm.js');
+            openscad = await self.openscad();
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            self.postMessage({ error: 'Failed to load OpenSCAD engine. This often means \\'openscad.wasm\\' is missing. Please ensure both \\'openscad.wasm.js\\' and \\'openscad.wasm\\' are in the public/ directory. Original error: ' + errorMessage });
+            return;
+          } finally {
+            self.postMessage({ isLoading: false });
+          }
+        }
+
+        if (scadCode) {
+          self.postMessage({ isLoading: true });
+          try {
+            const { stl } = await openscad.compile(scadCode, { output: 'stl' });
+            if (getBlob) {
+                self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }) });
+            } else {
+                self.postMessage({ stl }, [stl.buffer]);
+            }
+          } catch (error) {
+            self.postMessage({ error: error.message || 'An unknown error occurred during rendering.' });
+          } finally {
+            self.postMessage({ isLoading: false });
+          }
+        }
+      };
+    `;
+    
     const blob = new Blob([workerScript], { type: 'application/javascript' });
     const workerInstance = new Worker(URL.createObjectURL(blob));
     setWorker(workerInstance);
