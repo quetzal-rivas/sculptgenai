@@ -25,7 +25,7 @@ Framework	Next.js (App Router)
 3D Renderer	@react-three/fiber
 UI/Sliders	Leva
 Geometry	Three.js BufferGeometry or JSCAD
-  How it Works (OpenSCAD WASM)
+How it Works (OpenSCAD WASM)
 You can use a library like OpenJSCAD or openscad-wasm. These projects take the actual C++ source code of OpenSCAD and compile it so it can run in a browser environment.
 
 Will you lose functionality?
@@ -45,7 +45,7 @@ Key Implementation Challenges
 3. File System: OpenSCAD relies on a file system for include <lib.scad>. In Next.js, you have to create a "Virtual File System" (MEMFS) to trick the engine into thinking those files exist in the browser.
 Recommended Tooling
 If you want to keep the .scad syntax exactly as it is, I recommend looking at StlVault's OpenSCAD WASM builds. They provide the most up-to-date bridge for running the engine in modern web frameworks.
-  this can be integrated directly into a Next.js app, typically by running the OpenSCAD WASM port. Because the OpenSCAD engine is computationally heavy, you must use a specific architecture within Next.js to ensure the UI doesn't freeze. 
+ this can be integrated directly into a Next.js app, typically by running the OpenSCAD WASM port. Because the OpenSCAD engine is computationally heavy, you must use a specific architecture within Next.js to ensure the UI doesn't freeze. 
 
 Implementation in Next.js
 1. Client-Side Execution: You must use a Client Component ('use client') because WebAssembly and 3D rendering (WebGL) require browser-only APIs like window and navigator.

@@ -13,6 +13,7 @@ export function useScadWorker() {
 
   useEffect(() => {
     const workerScript = `
+      console.log('[SCAD Worker] Initializing...');
       let scadEngine;
       let isReady = false;
       const baseUrl = 'https://cdn.jsdelivr.net/gh/openscad/openscad-wasm@master/dist';
@@ -20,37 +21,44 @@ export function useScadWorker() {
       const readyPromise = new Promise((resolve) => {
         self.Module = {
           locateFile: (path) => {
-            if (path.endsWith('.wasm')) {
-              return \`\${baseUrl}/openscad.wasm\`;
-            }
-            return path;
+            const fullPath = \`\${baseUrl}/\${path}\`;
+            console.log(\`[SCAD Worker] Locating file: \${path} -> \${fullPath}\`);
+            return fullPath;
           },
           onRuntimeInitialized: async () => {
+            console.log('[SCAD Worker] Runtime initialized.');
             try {
               if (typeof openscad !== 'function') {
+                 const errorMsg = "OpenSCAD initializer ('openscad' function) not found after runtime initialization. The script may be corrupt or of an incompatible version.";
+                 console.error('[SCAD Worker] ' + errorMsg);
                  self.postMessage({
-                    error: "OpenSCAD initializer ('openscad' function) not found after runtime initialization. The script may be corrupt or of an incompatible version.",
+                    error: errorMsg,
                     isLoading: false
                  });
                  return;
               }
+              console.log('[SCAD Worker] Initializing OpenSCAD engine...');
               scadEngine = await openscad();
               isReady = true;
+              console.log('[SCAD Worker] Engine ready.');
               self.postMessage({ isLoading: false });
               resolve(scadEngine);
             } catch (e) {
                 const errorMessage = e instanceof Error ? e.message : String(e);
                 const detailedError = "Failed to load OpenSCAD engine. Original error: " + errorMessage;
+                console.error('[SCAD Worker] ' + detailedError, e);
                 self.postMessage({ error: detailedError, isLoading: false });
             }
           },
         };
 
         try {
+            console.log('[SCAD Worker] Importing engine script from:', \`\${baseUrl}/openscad.js\`);
             importScripts(\`\${baseUrl}/openscad.js\`);
         } catch(e) {
             const errorMessage = e instanceof Error ? e.message : String(e);
             const detailedError = "Failed to load OpenSCAD engine script (openscad.js). Please check the network connection and the CDN link. Original error: " + errorMessage;
+            console.error('[SCAD Worker] ' + detailedError, e);
             self.postMessage({
                  error: detailedError,
                  isLoading: false
@@ -59,8 +67,10 @@ export function useScadWorker() {
       });
 
       self.onmessage = async (e) => {
+        console.log('[SCAD Worker] Message received:', e.data);
         await readyPromise;
         if (!isReady || !scadEngine) {
+            console.warn('[SCAD Worker] Received message but engine is not ready.');
             return;
         }
 
@@ -68,16 +78,23 @@ export function useScadWorker() {
 
         if (scadCode) {
           self.postMessage({ isLoading: true });
+          console.log('[SCAD Worker] Compiling OpenSCAD code...');
           try {
+            const startTime = performance.now();
             const { stl } = await scadEngine.compile(scadCode, { output: 'stl' });
+            const endTime = performance.now();
+            console.log(\`[SCAD Worker] Compilation successful in \${(endTime - startTime).toFixed(2)}ms. STL size: \${stl.byteLength} bytes.\`);
             
             if (getBlob) {
+                console.log('[SCAD Worker] Creating STL blob.');
                 self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }) });
             } else {
+                console.log('[SCAD Worker] Sending STL data back to main thread.');
                 self.postMessage({ stl }, [stl.buffer]);
             }
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred during rendering.';
+            console.error('[SCAD Worker] Compilation error:', errorMessage);
             self.postMessage({ error: errorMessage });
           } finally {
             self.postMessage({ isLoading: false });
