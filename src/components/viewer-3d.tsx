@@ -179,8 +179,8 @@ export const Viewer3D = forwardRef<Viewer3DRef, Viewer3DProps>(({ scadCode, isDr
       renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
       rendererRef.current = renderer;
     } catch (e: any) {
-      console.error("WebGL initialization error:", e);
-      setWebglError(`Error creating WebGL context. Your browser may not support WebGL, or it may be disabled.`);
+      // Don't log to console, as we are displaying the error in the UI.
+      setWebglError(`Error creating WebGL context. Your browser or environment may not support WebGL, or it might be disabled.`);
       return;
     }
 
