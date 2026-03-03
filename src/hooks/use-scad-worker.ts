@@ -12,19 +12,16 @@ export function useScadWorker() {
 
 
   useEffect(() => {
-    // This script is run in a separate thread as a Web Worker.
     const workerScript = `
       let scadEngine;
       let isReady = false;
+      const baseUrl = 'https://cdn.jsdelivr.net/gh/StlVault/openscad-wasm@v0.0.3-alpha';
       
-      // This promise resolves when the engine is ready.
-      // Messages received before it's ready will wait for this promise.
       const readyPromise = new Promise((resolve) => {
         self.Module = {
           locateFile: (path) => {
             if (path.endsWith('.wasm')) {
-              // Provide the absolute path to the .wasm file.
-              return '${window.location.origin}/openscad.wasm';
+              return \`\${baseUrl}/openscad.wasm\`;
             }
             return path;
           },
@@ -37,26 +34,23 @@ export function useScadWorker() {
                  });
                  return;
               }
-              // Once the runtime is ready, we can safely call the initializer.
               scadEngine = await openscad();
               isReady = true;
-              self.postMessage({ isLoading: false }); // Signal that initial loading is complete.
+              self.postMessage({ isLoading: false });
               resolve(scadEngine);
             } catch (e) {
                 const errorMessage = e instanceof Error ? e.message : String(e);
-                const detailedError = "Failed to load OpenSCAD engine. This often means 'openscad.wasm' is missing. Please ensure both 'openscad.js' and 'openscad.wasm' are in the public/ directory. Original error: " + errorMessage;
+                const detailedError = "Failed to load OpenSCAD engine. Original error: " + errorMessage;
                 self.postMessage({ error: detailedError, isLoading: false });
             }
           },
         };
 
-        // Load the main OpenSCAD script. Emscripten will automatically
-        // use the Module object we defined for configuration.
         try {
-            importScripts('${window.location.origin}/openscad.js');
+            importScripts(\`\${baseUrl}/openscad.js\`);
         } catch(e) {
             const errorMessage = e instanceof Error ? e.message : String(e);
-            const detailedError = "Failed to load OpenSCAD engine script (openscad.js). Please ensure it and 'openscad.wasm' are in the public/ directory. Original error: " + errorMessage;
+            const detailedError = "Failed to load OpenSCAD engine script (openscad.js). Please check the network connection and the CDN link. Original error: " + errorMessage;
             self.postMessage({
                  error: detailedError,
                  isLoading: false
@@ -65,10 +59,8 @@ export function useScadWorker() {
       });
 
       self.onmessage = async (e) => {
-        // Ensure the engine is ready before processing any messages.
         await readyPromise;
         if (!isReady || !scadEngine) {
-            // If readiness failed, do not process messages.
             return;
         }
 
@@ -77,10 +69,8 @@ export function useScadWorker() {
         if (scadCode) {
           self.postMessage({ isLoading: true });
           try {
-            // Compile the OpenSCAD code to an STL.
             const { stl } = await scadEngine.compile(scadCode, { output: 'stl' });
             
-            // Post the result back to the main thread.
             if (getBlob) {
                 self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }) });
             } else {
@@ -101,19 +91,16 @@ export function useScadWorker() {
     setWorker(workerInstance);
 
     workerInstance.onmessage = (e) => {
-      // The worker will send isLoading: false once ready, or on fatal error.
-      if (e.data.isLoading === false) {
-        setIsLoading(false);
+      if (e.data.isLoading !== undefined) {
+        setIsLoading(e.data.isLoading);
       }
       
       if (e.data.stl) {
         setStl(e.data.stl);
         setError(null);
-        setIsLoading(false); // Also ensure loading is off on successful render.
       } else if (e.data.error) {
         setError(e.data.error);
         setStl(null);
-        setIsLoading(false); // Ensure loading is off on error.
       } else if (e.data.stlBlob) {
         if (blobPromiseResolveRef.current) {
           blobPromiseResolveRef.current(e.data.stlBlob);
@@ -122,7 +109,6 @@ export function useScadWorker() {
       }
     };
     
-    // Initial loading state is true until the worker signals it's ready.
     setIsLoading(true);
 
     return () => {
@@ -133,7 +119,7 @@ export function useScadWorker() {
   const renderScad = useCallback((scadCode: string) => {
     if (worker) {
       setError(null);
-      // We no longer set loading:true here, the worker manages its own state.
+      setIsLoading(true);
       worker.postMessage({ scadCode });
     }
   }, [worker]);
