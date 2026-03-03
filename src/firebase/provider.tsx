@@ -5,7 +5,7 @@ import React, { createContext, useContext, ReactNode, useMemo } from 'react';
 import { FirebaseApp } from 'firebase/app';
 import { Auth } from 'firebase/auth';
 import { Firestore } from 'firebase/firestore';
-import { initializeFirebase } from '@/firebase/index';
+import { initializeFirebase } from '@/firebase/init';
 
 interface FirebaseContextValue {
     firebaseApp: FirebaseApp;
