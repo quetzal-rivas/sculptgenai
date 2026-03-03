@@ -58,28 +58,18 @@ const generateScadCodeFromPromptFlow = ai.defineFlow(
     inputSchema: GenerateScadCodeFromPromptInputSchema,
     outputSchema: GenerateScadCodeFromPromptOutputSchema,
   },
-  async function* (input) {
-    const { stream, response } = ai.generateStream({
+  async (input) => {
+    const { output } = await ai.generate({
       model: 'googleai/gemini-1.5-pro',
       prompt: generateScadPrompt,
       input: input,
-      output: {schema: GenerateScadCodeFromPromptOutputSchema}
     });
-
-    let fullScadCode = '';
-    for await (const chunk of stream) {
-      if (chunk.output && chunk.output.scadCode !== undefined) {
-        fullScadCode += chunk.output.scadCode;
-        yield { scadCode: fullScadCode };
-      }
-    }
-    await response;
-    return { scadCode: fullScadCode };
+    return output!;
   }
 );
 
-export async function* generateScadCodeFromPrompt(
+export async function generateScadCodeFromPrompt(
   input: GenerateScadCodeFromPromptInput
-): AsyncGenerator<GenerateScadCodeFromPromptOutput, GenerateScadCodeFromPromptOutput, unknown> {
-  yield* generateScadCodeFromPromptFlow(input);
+): Promise<GenerateScadCodeFromPromptOutput> {
+  return generateScadCodeFromPromptFlow(input);
 }

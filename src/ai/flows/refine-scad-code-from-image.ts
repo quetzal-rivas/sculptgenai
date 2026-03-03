@@ -56,29 +56,19 @@ const refineScadCodeFlow = ai.defineFlow(
     inputSchema: RefineScadCodeInputSchema,
     outputSchema: RefineScadCodeOutputSchema,
   },
-  async function* (input) {
-    const { stream, response } = ai.generateStream({
+  async (input) => {
+    const { output } = await ai.generate({
       model: 'googleai/gemini-1.5-pro',
       prompt: refineScadPrompt,
       input: input,
-      output: {schema: RefineScadCodeOutputSchema}
     });
-
-    let fullScadCode = '';
-    for await (const chunk of stream) {
-      if (chunk.output && chunk.output.scadCode !== undefined) {
-        fullScadCode += chunk.output.scadCode;
-        yield { scadCode: fullScadCode };
-      }
-    }
-    await response;
-    return { scadCode: fullScadCode };
+    return output!;
   }
 );
 
 
-export async function* refineScadCode(
+export async function refineScadCode(
   input: RefineScadCodeInput
-): AsyncGenerator<RefineScadCodeOutput, RefineScadCodeOutput, unknown> {
-  yield* refineScadCodeFlow(input);
+): Promise<RefineScadCodeOutput> {
+  return refineScadCodeFlow(input);
 }

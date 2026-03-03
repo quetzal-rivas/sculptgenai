@@ -61,15 +61,10 @@ export default function Home() {
     setScadCode('// Generating code from prompt...');
 
     try {
-      const stream = generateScadCodeFromPrompt({ description: submittedPrompt });
-      let finalCode = '';
-      for await (const chunk of stream) {
-        if(chunk.scadCode) {
-            setScadCode(chunk.scadCode);
-            finalCode = chunk.scadCode;
-        }
+      const result = await generateScadCodeFromPrompt({ description: submittedPrompt });
+      if (result.scadCode) {
+        setScadCode(result.scadCode);
       }
-      setScadCode(finalCode);
     } catch (error) {
       console.error('Error generating SCAD code:', error);
       toast({
@@ -102,20 +97,15 @@ export default function Home() {
     setScadCode('// Refining model based on your drawing and comment...');
 
     try {
-        const stream = refineScadCode({
+        const result = await refineScadCode({
             baseScadCode: scadCode,
             userComment: refineComment,
             annotatedImage: annotatedImage,
         });
 
-        let finalCode = '';
-        for await (const chunk of stream) {
-            if (chunk.scadCode) {
-                setScadCode(chunk.scadCode);
-                finalCode = chunk.scadCode;
-            }
+        if (result.scadCode) {
+            setScadCode(result.scadCode);
         }
-        setScadCode(finalCode);
     } catch (error) {
         console.error('Error refining SCAD code:', error);
         toast({
