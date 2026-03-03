@@ -13,17 +13,26 @@ export function useScadWorker() {
 
   useEffect(() => {
     const workerScript = `
-      let openscad;
+      let scadEngine;
 
       self.onmessage = async (e) => {
         const { scadCode, getBlob } = e.data;
 
-        if (!openscad) {
+        if (!scadEngine) {
           try {
             self.postMessage({ isLoading: true });
-            // Load the OpenSCAD engine from the local public directory using a full URL
+            
+            // Load the OpenSCAD engine. This is synchronous.
             importScripts('${window.location.origin}/openscad.wasm.js');
-            openscad = await self.openscad();
+            
+            // After importScripts, a global 'openscad' function should be available.
+            if (typeof self.openscad !== 'function') {
+              throw new Error("The OpenSCAD engine initializer ('openscad' function) was not found. The 'openscad.wasm.js' script may have failed to load or execute properly.");
+            }
+
+            // Call the initializer to get the actual engine instance.
+            scadEngine = await self.openscad();
+
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : String(error);
             self.postMessage({ error: 'Failed to load OpenSCAD engine. This often means \\'openscad.wasm\\' is missing. Please ensure both \\'openscad.wasm.js\\' and \\'openscad.wasm\\' are in the public/ directory. Original error: ' + errorMessage });
@@ -36,7 +45,7 @@ export function useScadWorker() {
         if (scadCode) {
           self.postMessage({ isLoading: true });
           try {
-            const { stl } = await openscad.compile(scadCode, { output: 'stl' });
+            const { stl } = await scadEngine.compile(scadCode, { output: 'stl' });
             if (getBlob) {
                 self.postMessage({ stlBlob: new Blob([stl], { type: 'application/vnd.ms-pki.stl' }) });
             } else {
